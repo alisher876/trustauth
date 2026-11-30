@@ -47,6 +47,10 @@ class LoginStore:
     def session_user(self, token: str) -> str | None:
         return self.redis.get(f"session:{token}")
 
+    def delete_session(self, token: str) -> None:
+        """Sign out: the token stops working at once, not only when it expires."""
+        self.redis.delete(f"session:{token}")
+
     # --- recent password failures ---
 
     def add_password_failure(self, user_id: str) -> int:

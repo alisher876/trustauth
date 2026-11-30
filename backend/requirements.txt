@@ -4,6 +4,7 @@ sqlalchemy==2.0.36
 psycopg[binary]==3.2.3
 redis==5.2.1
 argon2-cffi==23.1.0
+webauthn==3.0.1  # passkey factor (M3): py_webauthn, registration and login checks
 # face factor (M2): decoding camera frames; the InsightFace model joins when the real face factor does
 numpy==2.1.3
 opencv-python-headless==4.10.0.84

@@ -4,6 +4,8 @@ users     one row per account. The username only lives here; everything else use
           pseudonymous user_id (CLAUDE.md §13).
 attempts  one row per factor attempt: the attempt log of docs/interface.md §9, which the
           Trust Lab analyses.
+logins    one row per login (week 6): how it ended, the risk, the selection and its reasons, the
+          environment. The admin page shows it; the attempts of a login share its login_id.
 known_networks / known_devices
           where a user has logged in successfully before; used by the context collector
           (LoginContext.network / known_device).
@@ -68,6 +70,25 @@ class Attempt(Base):
     risk_level: Mapped[str] = mapped_column(String(10))
     selected_factors: Mapped[list] = mapped_column(JSONType)
     selector: Mapped[str] = mapped_column(String(10))
+
+
+class LoginRecord(Base):
+    """One login from start to finish. Written by the core (app/core/login_log.py)."""
+
+    __tablename__ = "logins"
+
+    login_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)  # null = unknown username
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="in_progress")  # in_progress | authenticated | denied
+    risk_level: Mapped[str] = mapped_column(String(10))
+    risk: Mapped[dict] = mapped_column(JSONType)  # {"points": 3, "reasons": [...]}
+    selector: Mapped[str] = mapped_column(String(10))
+    selection: Mapped[dict] = mapped_column(JSONType)  # plan, spare, scores, ms, trust_table version
+    passed: Mapped[list] = mapped_column(JSONType, default=list)
+    failed: Mapped[list] = mapped_column(JSONType, default=list)
+    context: Mapped[dict] = mapped_column(JSONType)  # the LoginContext (final: face may have measured the light)
 
 
 class KnownNetwork(Base):

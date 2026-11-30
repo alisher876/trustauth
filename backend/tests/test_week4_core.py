@@ -99,11 +99,17 @@ def client(db_session, store, monkeypatch):
 
 
 def login(client, username="alice", accept=True):
-    """Run a full password + passkey login; return the last response."""
+    """Run a full login (password, then passkey if asked for); return the last response.
+
+    Since week 5 a low-risk login (known device and network) asks for one factor only.
+    """
     login_id = client.post("/auth/login/start", json={"username": username}).json()["login_id"]
-    client.post(f"/auth/login/{login_id}/verify", json={"factor": "password", "payload": {"mock_accept": accept}})
+    first = client.post(f"/auth/login/{login_id}/verify",
+                        json={"factor": "password", "payload": {"mock_accept": accept}})
     if not accept:
         return None
+    if first.json()["status"] == "authenticated":
+        return first
     return client.post(f"/auth/login/{login_id}/verify", json={"factor": "passkey", "payload": {"mock_accept": True}})
 
 
@@ -251,3 +257,19 @@ def test_enrollment_needs_login_and_known_factor(client):
     auth = {"Authorization": f"Bearer {session}"}
     assert client.post("/auth/enroll/voice/start", json={}, headers=auth).status_code == 404
     assert client.post("/auth/enroll/face/start", json={}, headers=auth).status_code == 404  # not registered
+
+
+# --- account page (week 6) ------------------------------------------------------------------------
+
+
+def test_my_factors_and_logout(client):
+    session = client.post("/auth/register", json={"username": "alice"}).json()["session"]
+    auth = {"Authorization": f"Bearer {session}"}
+    factors = client.get("/auth/me/factors", headers=auth).json()["factors"]
+    assert {f["factor"] for f in factors} == {"password", "passkey"}
+    assert all(f["enrolled"] is True for f in factors)  # the test mocks count as enrolled
+    assert client.get("/auth/me/factors").status_code == 401
+
+    assert client.post("/auth/logout", headers=auth).status_code == 204
+    assert client.get("/auth/me", headers=auth).status_code == 401  # the session is gone
+    assert client.post("/auth/logout").status_code == 204  # no token: still 204

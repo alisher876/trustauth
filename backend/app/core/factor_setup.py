@@ -29,6 +29,10 @@ MOCKS = {
 # Real factors, added as they are finished.
 REAL = {
     "password": ("app.factors.password.factor", "PasswordFactor"),  # week 4 (M3)
+    # Week 5: these two can ENROLL already; they report is_available() = False until their login part
+    # is finished (week 6), so the engine does not select them at login yet.
+    "passkey": ("app.factors.passkey.factor", "PasskeyFactor"),  # registration (M3)
+    "face": ("app.factors.face.factor", "FaceFactor"),  # enrollment (M2)
 }
 
 

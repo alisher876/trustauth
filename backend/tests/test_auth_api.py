@@ -129,7 +129,7 @@ def test_attempts_are_logged(client, db_session):
     row = rows[0]
     assert (row.factor, row.accepted, row.score, row.duration_ms, row.error) == ("password", True, 1.0, 4200, None)
     assert row.user_id.startswith("u_") and str(row.login_id) == login_id
-    assert (row.condition, row.risk_level, row.selector) == ("laptop_normal", "low", "fixed")
+    assert (row.condition, row.risk_level, row.selector) == ("laptop_normal", "medium", "fixed")
     assert row.selected_factors == ["password", "passkey"]
     assert row.context["factor"] == {"leaked": False}
     assert row.is_genuine is None and row.attack_type is None
