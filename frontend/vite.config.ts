@@ -14,6 +14,9 @@ export default defineConfig({
       "/api": {
         target: backendUrl,
         rewrite: (path) => path.replace(/^\/api/, ""),
+        // Add the browser's address to X-Forwarded-For, so the backend sees the user's IP instead of
+        // Vite's (risk score: known network). The backend trusts it via TRUSTED_PROXY_HOPS.
+        xfwd: true,
       },
     },
     // File-change events do not reach containers from a Windows folder, so check for changes by polling.
