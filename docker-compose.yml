@@ -29,12 +29,22 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        WITH_FACE: ${WITH_FACE:-false} # true = install the face model (InsightFace), see backend/Dockerfile
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trustauth}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-trustauth}
       REDIS_URL: redis://redis:6379/0
       FACTOR_MODE: ${FACTOR_MODE:-mock} # mock | real (real factors where they exist, mocks for the rest)
       ADMIN_TOKEN: ${ADMIN_TOKEN:-} # researcher endpoints (/admin/...); empty = switched off
+      SELECTOR: ${SELECTOR:-adaptive} # factor selection: adaptive | fixed | random | greedy (engine/selection.py)
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1} # proxies in front of the backend: 1 = Vite, 2 = ngrok + Vite
+      COOKIE_SECURE: ${COOKIE_SECURE:-false} # true behind https (ngrok)
+      # Passkeys (M3, passkey/PHONE_HTTPS.md): the domain and page address the browser shows
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:5173}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-TrustAuth}
       LEAKED_PASSWORDS_PATH: /datasets/leaked-passwords/top-100000.txt # password factor (M3)
       WATCHFILES_FORCE_POLLING: "true" # make --reload notice edits made on Windows
     ports:
@@ -42,6 +52,8 @@ services:
     volumes:
       - ./backend:/app # live code: edits on your machine appear in the container
       - ./datasets:/datasets:ro # git-ignored datasets (leaked-password list), read-only
+      - ./trust-lab/output:/trust-lab/output:ro # the Trust Lab's trust_table.json, read by the engine
+      - face-models:/root/.insightface # the downloaded face model, kept between rebuilds
     depends_on:
       db:
         condition: service_healthy
@@ -62,3 +74,4 @@ services:
 
 volumes:
   pgdata:
+  face-models:

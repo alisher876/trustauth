@@ -473,11 +473,11 @@ Milestones:          A  F        D |    I     G |           Z |           R |   
 | Week | M1 Doniyor (Trust Lab) | M2 Sevinch (Face & Phone) | M3 Nurmuhammad (Pwd, Passkey, Keystroke) | M4 Alisher (Engine & Platform) |
 |---|---|---|---|---|
 | 1 | Metrics list; first attack list | Install InsightFace + MediaPipe; face compare demo | Load CMU; study argon2 + WebAuthn | Repo + Docker skeleton ✅ |
-| 2 ◀ now | Threat model; attack-test protocol | Enrollment/verification + threshold design | Keystroke features + CMU baseline | Interface draft ✅ |
+| 2 | Threat model; attack-test protocol | Enrollment/verification + threshold design | Keystroke features + CMU baseline | Interface draft ✅ |
 | 3 | Trust formula v0; attempt-log format | Mock face + phone-approval verifiers | Mock password, passkey, keystroke verifiers | Registration, sessions, challenge loop (mocks) |
 | 4 | Consent form; test-condition grid | Webcam frame → embedding end to end | Password module (argon2 + leaked check) | Context collector v1; attempt logging |
 | 5 | Evaluation script: FAR/FRR/EER + DET | Face enrollment flow | HTTPS for phones; passkey registration | Risk score v1 |
-| 6 | Face baseline on LFW | Verification + threshold tuning on LFW | Passkey login complete | Selection engine v1 |
+| 6 ◀ now | Face baseline on LFW | Verification + threshold tuning on LFW | Passkey login complete | Selection engine v1 |
 | 7 | Keystroke baseline on CMU; interim results | Blink liveness | Keystroke capture in browser (JS) | Dynamic login screens; demo build |
 | 8–11 | Attack kit; trust score v1; pilot | Light check; phone approval v1 + WebSocket | Keystroke model + enrollment; integration | Simulator; dashboard v1; engine uses trust table |
 | 12–15 | Attack rounds 1–2; trust v2; study protocol | Attack support; dim-light/phone tests | Imposter tests; tuning | E2E + load tests; simulator results; stable deploy |

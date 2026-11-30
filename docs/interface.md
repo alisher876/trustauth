@@ -319,8 +319,8 @@ One row per factor attempt, PostgreSQL table `attempts`. M1 exports it for analy
 | `attack_type` | text, nullable | e.g. `printed_photo`, `mfa_fatigue` (codes in `trust-lab/docs/threat-model.md`) |
 | `study_session_id` | text, nullable | Groups the rows of one study session (M1 request) |
 | `condition` | text | e.g. `phone_dim` (§3) |
-| `context` | jsonb | Full LoginContext + FactorResult `context` |
-| `risk_level` | text | `low` / `medium` / `high` |
+| `context` | jsonb | `{"login": LoginContext, "factor": FactorResult.context, "risk": {"points": 3, "reasons": ["new_device", "unknown_network"]}}` |
+| `risk_level` | text | `low` / `medium` / `high` (risk score v1, `docs/decisions.md` D3) |
 | `selected_factors` | jsonb | e.g. `["passkey", "face"]` |
 | `selector` | text | `adaptive` / `fixed` / `random` / `greedy` |
 
@@ -331,6 +331,28 @@ are never edited afterwards.
 ---
 
 ## 10. Changes
+
+### v1.0 additions (week 6): backward-compatible, nothing existing changes
+
+| # | Addition | From |
+|---|---|---|
+| 24 | Default selector `adaptive` (`SELECTOR` in `.env`: adaptive / fixed / random / greedy); attempt `context.selection` = `{scores, ms, trust_table}` | M4, D4 |
+| 25 | `GET /health` also returns `factor_mode` (`mock` / `real`), so the login page knows whether to show mock buttons | M4 |
+| 26 | Face verify: `context` = `{light, template}` (`template` = `laptop` / `phone`, which enrollment was used); `liveness_passed` and `blink_required: true` arrive with the blink check (week 7); `{"client_error": ...}` (camera refused / no camera) → `unavailable`, `context.reason = "camera"`; reason `model_unavailable` | M2 |
+| 27 | Passkey login: `start()` returns `allowCredentials: []` (the browser offers this site's discoverable passkeys; nothing reveals whether a username has passkeys); `client_error` NotAllowedError / AbortError → `cancelled`, NotSupportedError / SecurityError / InvalidStateError → `unavailable` | M3 |
+| 29 | New table `logins` (one row per login: status, risk, selection with scores / usable / k, final LoginContext, passed / failed); `GET /admin/logins?limit=` for the admin page; abandoned = still open after the 10-min login lifetime. Unknown usernames get a row without the name tried | M4 |
+| 30 | `GET /auth/me/factors` (which methods the user has set up) and `POST /auth/logout` (ends the session) for the account page | M4 |
+| 28 | Frontend factor screens: a factor owner adds `frontend/src/screens/<Name>Screen.tsx` exporting `factor`, `LoginScreen`, `EnrollScreen` (contract in `screens/types.ts`); the login page finds it automatically and offers "Use another method" (`client_error: NotSupportedError`) | M4 |
+
+### v1.0 additions (week 5): backward-compatible, nothing existing changes
+
+| # | Addition | From |
+|---|---|---|
+| 19 | `risk_level` is computed (was always `low`); `context.risk` = points and reasons; number of factors per risk level: low 1, medium 2, high 3 | M4, D3 |
+| 20 | `LoginContext.ip` comes from `X-Forwarded-For` behind trusted proxies (`TRUSTED_PROXY_HOPS`) | M4, D3 |
+| 21 | Face enrollment: `enroll_start` → `{frames_needed: 8, fps: 3, timeout_s, device_type, instructions}`; `enroll_finish` payload `{"frames": [5-12 JPEG data URLs]}`; one template per device type; reasons `too_few_good_frames`, `too_dark`, `bad_payload`, `model_unavailable` | M2, `face/DESIGN.md` §2 |
+| 22 | Passkey registration: `enroll_start` → `{"options": <WebAuthn creation options JSON>}`; `enroll_finish` payload `{"credential": ...}` or `{"client_error": ...}`; reasons `cancelled`, `expired`, `rejected`, `already_registered`, `bad_payload` | M3, `passkey/DESIGN.md` §3 |
+| 23 | Real face and passkey factors are registered in `FACTOR_MODE=real` for enrollment, but report `is_available() = false` until their login part is done (week 6) | M4 |
 
 ### v0.2 → v1.0 (week 4, frozen)
 

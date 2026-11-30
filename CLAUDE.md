@@ -320,7 +320,11 @@ keep password + passkey, keystroke as standalone demo; missing engine → simula
 
 ## 15. How Claude Code should work in this repo
 
-- **Current phase:** project week 4 (semester week 12). `docs/interface.md` is **v1.0, frozen**;
+- **Current phase:** project week 6 (semester week 14). Week 6 tasks: M1 face baseline on LFW
+  (`trust-lab/scripts/face_baseline.py`), M2 face verification + LFW threshold (`face/verification.py`,
+  `experiments/lfw_scores.py`), M3 passkey login, M4 selection engine v1 (`engine/selection.py`, D4) and
+  the frontend plug-in point for factor screens (`frontend/src/screens/`). Week 5: risk score v1 (D3),
+  evaluation script, face enrollment, passkey registration. Week 4 state, still true: `docs/interface.md` is **v1.0, frozen** (week 5 additions in §10);
   `backend/app/factors/base.py` and `backend/app/core/` implement it. The challenge loop runs with mock factors
   (`FACTOR_MODE=mock`); `FACTOR_MODE=real` uses a factor's real class (`app/factors/<name>/factor.py`, listed in
   `core/factor_setup.py` `REAL`) where it exists and its mock otherwise. Week 4 tasks: M3 real password factor;
