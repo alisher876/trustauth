@@ -4,6 +4,75 @@ Project decisions that change the plan in `CLAUDE.md`, with the reason. Newest f
 
 ---
 
+## D4: Selection engine v1 (2026-11-30, M4)
+
+**Decision.** Logins use the **adaptive** selector by default (`backend/app/engine/selection.py`):
+
+```
+score(f) = trust(f, condition) × context_fit(f) − repetition_penalty(f)
+pick k factors one by one at random, P(f) ∝ score^4, × 0.2 if f's category is already in the plan
+```
+
+| Setting | Value | Why |
+|---|---|---|
+| `trust` | `trust-lab/output/trust_table.json` (M1); missing condition → factor average; missing factor → 0.5 | interface §8 |
+| `context_fit` | face in dim light 0.5; no camera / no WebAuthn 0 | face works worse in dim light (face/DESIGN §4); the measured trust table will refine it |
+| `repetition_penalty` | 0.15 × share of the user's last 5 logins (same condition) that used the factor | spreads choices over time |
+| `SHARPNESS` | 4 | strong factors are clearly preferred (trust 0.9 vs 0.6 → about 5× more likely), never certain |
+| `DIVERSITY_FACTOR` | 0.2 | two factors of one category (passkey + phone approval, both "have") become rare |
+| randomness | `random.SystemRandom` (the OS's secure generator) | an attacker must not be able to predict the next plan |
+
+The other three selectors exist for the comparison study (`SELECTOR=fixed|random|greedy` in `.env`):
+fixed = always the same order, random = ignores trust, greedy = always the k strongest. Every attempt row
+logs `selector` and, in `context.selection`, each candidate's score, the selection time and the trust-table
+version.
+
+**Why weighted random, not "the best k".** Greedy is the strongest per login but fully predictable
+(entropy 0): an attacker prepares for exactly those factors. Uniform random is unpredictable but ignores
+trust. The adaptive selector sits between them; the simulator (weeks 8–11) measures where, against the
+2015 paper's approach.
+
+**Measured (week 6, placeholder trust table, 30 logins from new browsers):** 10 different factor pairs; in
+dim light face dropped from 11/30 to 2/30; selection takes well under 1 ms (target ≤ 200 ms).
+
+**Open for the simulator (weeks 8–11).** The values above are starting points; the simulator compares
+average trust, attack success and entropy for different `SHARPNESS` / penalty values.
+
+---
+
+## D3: Risk score v1 and the number of factors per risk level (2026-11-26, M4)
+
+**Decision.** The risk level of a login is computed from its LoginContext with fixed points per warning sign
+(`backend/app/engine/risk.py`), and the level sets how many factors are asked for
+(`backend/app/engine/selection.py`):
+
+| Warning sign | Points |
+|---|---|
+| no device cookie for this user (`known_device = false`) | 2 |
+| IP never used in a successful login (`network = unknown`) | 1 |
+| night, 00:00–05:59 Tashkent | 1 |
+| 1–2 failed passwords in 15 min / 3 or more | 1 / 2 |
+
+0–1 points → **low** → 1 factor; 2–3 → **medium** → 2 factors; 4+ → **high** → 3 factors (never more than
+the user can use). Every attempt row logs the level, and `context.risk` logs the points and reasons.
+
+**Why.** CLAUDE.md §7 asks for a rule-based v1 where a new device, an unknown network and an unusual hour
+raise the risk, with low 1–2, medium 2, high 2–3 factors. Fixed points are easy to test, explain and defend.
+The device weighs most because the device/browser and the IP were the most useful signals in the
+risk-based authentication study we cite (Wiefling et al., 2019); phones change IP often, so the network
+alone keeps a login at low. Taking the lower end for low (1 factor) is what makes the system adaptive
+for a returning user on their own device; the upper end for high (3) uses the most of what is enrolled.
+
+**Open for the team / supervisor.** Whether low should be 2 factors (always multi-factor). It is one
+constant (`FACTORS_FOR_RISK`). v2 ideas: the user's own usual hours instead of a fixed night window.
+
+**Related fix.** Behind the Vite proxy (and ngrok) the backend saw the proxy's IP for every login, so
+"known network" was always true after the first login. The browser's address now comes from
+`X-Forwarded-For`, trusting exactly `TRUSTED_PROXY_HOPS` proxies (1 = Vite, 2 = ngrok + Vite), so a browser
+cannot fake a known network by sending its own header.
+
+---
+
 ## D2: Datasets are used for evaluation and tuning only (2026-11-24)
 
 **Decision.** Datasets are used **before** the system runs, to test the pretrained models and choose

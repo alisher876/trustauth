@@ -16,13 +16,14 @@ client = TestClient(fastapi_app)
     ],
 )
 def test_health_reports_each_service(monkeypatch, database_up, redis_up, expected):
+    monkeypatch.setenv("FACTOR_MODE", "mock")
     monkeypatch.setattr(app.main, "database_is_up", lambda: database_up)
     monkeypatch.setattr(app.main, "redis_is_up", lambda: redis_up)
 
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == expected
+    assert response.json() == {**expected, "factor_mode": "mock"}
 
 
 def test_redis_is_up_is_false_when_redis_cannot_be_reached(monkeypatch):

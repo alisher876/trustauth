@@ -1,0 +1,5 @@
+# Face model for the backend (only installed with WITH_FACE=true, see Dockerfile).
+# Pretrained models only (docs/decisions.md D1): the buffalo_l pack (~280 MB) is downloaded on first
+# use into the face-models Docker volume, so it is downloaded once, not at every rebuild.
+insightface==2.1
+onnxruntime==1.32.0
