@@ -63,7 +63,7 @@ def test_options_follow_the_design(factor):
     assert options["rp"] == {"id": "localhost", "name": "TrustAuth"}
     assert options["user"]["name"] == "alice" and options["user"]["displayName"] == "alice"
     assert options["authenticatorSelection"]["userVerification"] == "required"
-    assert options["authenticatorSelection"]["residentKey"] == "preferred"
+    assert options["authenticatorSelection"]["residentKey"] == "required"
     assert options["attestation"] == "none"
     assert options["excludeCredentials"] == []
     assert len(options["challenge"]) >= 43  # at least 32 random bytes, base64url
@@ -195,15 +195,6 @@ def test_garbage_response_data_is_rejected(factor, store):
                "response": {"clientDataJSON": "!!!", "attestationObject": "!!!"}}
     assert run(factor.enroll_finish(USER, {"credential": garbage}, CTX)).reason == "rejected"
     assert store.credentials(USER) == []
-
-
-# --- login is week 6 -----------------------------------------------------------------------------
-
-
-def test_not_selected_at_login_before_week_6(factor):
-    assert factor.is_available(CTX) is False
-    result = run(factor.verify(USER, {}, CTX))
-    assert (result.accepted, result.error) == (False, "unavailable")
 
 
 # --- settings ----------------------------------------------------------------------------------------

@@ -56,6 +56,8 @@ class PasskeyStore(Protocol):
 
     def add(self, credential: StoredCredential) -> None: ...
 
+    def record_use(self, credential_id: bytes, sign_count: int) -> None: ...
+
     def user_name(self, user_id: str) -> str: ...
 
 
@@ -87,6 +89,14 @@ class SqlPasskeyStore:
                                       backed_up=credential.backed_up))
             db.commit()
 
+    def record_use(self, credential_id: bytes, sign_count: int) -> None:
+        """After a successful login: remember the device's new counter (clone detection) and when."""
+        with self.session_factory() as db:
+            row = db.get(WebAuthnCredential, credential_id)
+            if row is not None:
+                row.sign_count, row.last_used_at = sign_count, utc_now()
+                db.commit()
+
     def user_name(self, user_id: str) -> str:
         """The TrustAuth username, shown in the device's passkey list (DESIGN.md §3)."""
         with self.session_factory() as db:
@@ -107,6 +117,10 @@ class InMemoryPasskeyStore:
 
     def add(self, credential: StoredCredential) -> None:
         self.rows[credential.credential_id] = credential
+
+    def record_use(self, credential_id: bytes, sign_count: int) -> None:
+        if credential_id in self.rows:
+            self.rows[credential_id].sign_count = sign_count
 
     def user_name(self, user_id: str) -> str:
         return self.names.get(user_id, user_id)
