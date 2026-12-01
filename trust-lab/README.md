@@ -11,8 +11,8 @@ comment or at the meeting.
 | Folder | What goes there |
 |---|---|
 | `docs/` | Method documents: [`metrics.md`](docs/metrics.md) (every metric and how it is computed), [`threat-model.md`](docs/threat-model.md) (who attacks what), [`attack-protocol.md`](docs/attack-protocol.md) (how each attack test is run), [`attempt-log.md`](docs/attempt-log.md) (the log columns and labels), [`trust-formula.md`](docs/trust-formula.md) (trust v0 and the placeholder table) |
-| `src/trustlab/` | Python code used by the notebooks and scripts. [`metrics.py`](src/trustlab/metrics.py): FAR, FRR, EER, DET curve, attack success, availability, trust score, bootstrap CI, entropy. [`attempts.py`](src/trustlab/attempts.py): log columns and genuine / imposter / attack split. [`trust.py`](src/trustlab/trust.py): sub-scores, trust, trust table. [`evaluation.py`](src/trustlab/evaluation.py): FAR / FRR / EER per factor × condition, operating points, DET plots, loading the CSV export |
-| `scripts/` | Command-line scripts. [`make_placeholder_table.py`](scripts/make_placeholder_table.py): writes the placeholder trust table. [`evaluate.py`](scripts/evaluate.py): evaluation tables and DET curves |
+| `src/trustlab/` | Python code used by the notebooks and scripts. [`metrics.py`](src/trustlab/metrics.py): FAR, FRR, EER, DET curve, attack success, availability, trust score, bootstrap CI, entropy. [`attempts.py`](src/trustlab/attempts.py): log columns and genuine / imposter / attack split. [`trust.py`](src/trustlab/trust.py): sub-scores, trust, trust table. [`evaluation.py`](src/trustlab/evaluation.py): FAR / FRR / EER per factor × condition, operating points, DET plots, loading the CSV export. [`crossval.py`](src/trustlab/crossval.py): fast EER, bootstrap CI of the EER, 10-fold cross-validated thresholds (LFW protocol) |
+| `scripts/` | Command-line scripts. [`make_placeholder_table.py`](scripts/make_placeholder_table.py): writes the placeholder trust table. [`evaluate.py`](scripts/evaluate.py): evaluation tables and DET curves. [`face_baseline.py`](scripts/face_baseline.py): face baseline on LFW and the face threshold |
 | `tests/` | Unit tests for `src/trustlab/` (`pytest`) |
 | `notebooks/` | Jupyter notebooks for exploring data and making charts. Clear outputs that show personal data before committing |
 | `output/` | Results that other modules read: `trust_table.json` (placeholder until week 11, see [`trust-formula.md`](docs/trust-formula.md) §3; then measured) |
@@ -37,7 +37,7 @@ cd trust-lab
 pytest
 ```
 
-Expected: all tests pass (`33 passed`).
+Expected: all tests pass (`41 passed`).
 
 ## Make the trust table
 
@@ -60,6 +60,18 @@ the platform's own decisions, EER and its threshold (biometric factors), and the
 rate. Saves `evaluation.csv` and `det_<factor>.png` under `data/evaluation/<name>/` (git-ignored). The
 `scores` mode also reports the threshold and FRR at FAR 0.1 % and 1 % (the face threshold rule in
 `face/DESIGN.md` §3), and is what weeks 6–7 use for LFW and CMU.
+
+## Face baseline on LFW (week 6)
+
+```sh
+python trust-lab/scripts/face_baseline.py data/lfw/face_scores.csv
+```
+
+Input: the LFW pair scores from the face owner's `experiments/lfw_scores.py` (columns `fold, label, score`,
+plus `quality1/2`). Output in `data/evaluation/face-lfw/`: `summary.md` (EER with 95 % bootstrap CI,
+10-fold accuracy, the threshold at FAR 0.1 % with the FRR it costs, held-out FAR/FRR of that rule),
+`folds.csv`, and the DET curve. The threshold in `summary.md` goes into `face/verification.py`
+(`FACE_THRESHOLD`).
 
 ## Use the metrics
 
