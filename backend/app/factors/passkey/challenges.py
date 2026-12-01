@@ -1,7 +1,8 @@
 """WebAuthn challenges, kept in Redis for a few minutes and usable only once (passkey/DESIGN.md §3-§4).
 
 Key  passkey:<kind>:<key>   e.g. passkey:reg:u_3f9a1c0b7d2e4a6f
-     kind "reg" = registration (keyed by user_id), "auth" = login (keyed by login_id, week 6)
+     kind "reg" = registration (keyed by user_id), "auth" = login (keyed by login_id, so two parallel
+     logins of the same user do not overwrite each other's challenge)
 
 take() reads AND deletes the value in one Redis command (GETDEL), so a captured browser response
 cannot be sent a second time: the challenge it signed is already gone (replay protection).
@@ -12,6 +13,7 @@ from __future__ import annotations
 import json
 
 REGISTRATION_TTL_S = 5 * 60
+LOGIN_TTL_S = 2 * 60  # DESIGN.md §4
 
 
 class ChallengeStore:

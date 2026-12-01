@@ -62,7 +62,15 @@ an ngrok warning page: tap **Visit Site** (once per browser).
 | 5 | Phone, `http://<laptop-ip>:5173/passkey-demo.html` | page says "Not a secure context" (expected: shows why we need HTTPS) |
 | 6 | Same account, second device (paste the session) | `done: true`, a 2nd row in `webauthn_credentials` |
 | 7 | Same device twice for one account | the browser itself refuses (`InvalidStateError`, because of `excludeCredentials`) → `cancelled` |
-| 8 | ngrok settings but page opened via `localhost` | `rejected` (origin does not match): this is the phishing protection working |
+| 8 | ngrok settings but page opened via `localhost` | Browser refuses the RP ID/domain mismatch (normally `SecurityError`); the demo sends `client_error`, so the enrollment endpoint returns `{"done": false, "reason": "cancelled"}` |
+| 9 | **Login** (week 6): main page `/`, sign in until passkey is asked, tap **Use passkey** | device prompt, then the next factor or "Signed in" |
+| 10 | Login, close the device prompt | "Passkey failed. Let's try … instead": `cancelled` is an error, so the flow replaces the factor without a retry (interface §7) |
+| 11 | Login on the phone with a passkey made on the laptop (not synced) | the phone has no passkey for the site: "I can't use passkey right now" → another factor |
+| 12 | Admin page (footer link) after a passkey login | the sign-in shows passkey ✓; open it: the attempt's "Observed" shows `user_verified: true`, `backed_up` |
+
+In case 8 the browser blocks registration before creating a credential. Separately, if a registration
+response with another origin reaches the backend, the server returns `rejected`; the automated
+`test_phishing_origin_is_rejected` test covers that server-side check.
 
 Check the stored rows (public keys only, no secrets):
 

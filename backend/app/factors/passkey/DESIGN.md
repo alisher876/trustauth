@@ -4,7 +4,7 @@
 |---|---|
 | **Factor name** | `passkey` (category: something you **have**: the device holding the private key, unlocked with fingerprint / face / PIN) |
 | **Owner** | M3 (Nurmuhammad) |
-| **Status** | Week 5: **registration implemented** (`factor.py`, `storage.py`, `challenges.py`, `config.py`), phone HTTPS set-up in [`PHONE_HTTPS.md`](PHONE_HTTPS.md). Login week 6 |
+| **Status** | Week 6: **login implemented**; registration week 5. Screens: `frontend/src/screens/PasskeyScreen.tsx`. Phone HTTPS set-up in [`PHONE_HTTPS.md`](PHONE_HTTPS.md) |
 | **Related** | [`docs/interface.md`](../../../../docs/interface.md) |
 
 ## 1. How passkeys (WebAuthn) work, in short
@@ -70,7 +70,7 @@ Option choices:
 | `user_id` (user handle) | random 32 bytes, stored per user | Must not contain the username or e-mail (it is stored on the device) |
 | `user_name` / `user_display_name` | the TrustAuth username | Shown in the device's passkey picker |
 | `authenticator_selection.user_verification` | `required` | We want fingerprint / face / PIN, not just "device present" |
-| `authenticator_selection.resident_key` | `preferred` | Makes it a real passkey (discoverable), but security keys without storage still work |
+| `authenticator_selection.resident_key` | `required` | Requires a discoverable credential because login uses an empty `allowCredentials` list |
 | `attestation` | `none` | We do not need to know the device model; avoids extra privacy data |
 | `exclude_credentials` | the user's existing credentials | The same device is not registered twice |
 
@@ -101,8 +101,19 @@ challenge is ours; that the **origin** and **RP ID** match; that the user-verifi
 key may have been cloned → rejected). Many synced passkeys (iCloud, Google) always report 0; then the
 counter check is skipped, which is normal.
 
-The challenge key is per user in the design above. When `base.py` exists, we will key it by `login_id`
-if the core passes it, so two parallel logins of the same user do not overwrite each other's challenge.
+**As built in week 6:**
+- The login challenge is keyed by **`login_id`** (`passkey:auth:<login_id>`, 2 min, single use), so two
+  parallel logins of the same user do not overwrite each other's challenge.
+- **`allowCredentials` is empty** (changed from the plan above). The browser then offers this site's
+  passkeys itself (new registrations use `residentKey: required`). Listing the user's credential IDs
+  would show anyone whether a username has passkeys, and the core's decoy logins for unknown usernames
+  would look different. `verify()` checks that the passkey used belongs to this user. Devices must support
+  discoverable credentials. A credential registered earlier without discoverability must be re-enrolled
+  on a compatible device before it can be used with this login flow.
+- Browser errors: `NotAllowedError` / `AbortError` → `cancelled`; `NotSupportedError` / `SecurityError` /
+  `InvalidStateError` → `unavailable` (the login page's "I can't use passkey right now" link sends `NotSupportedError`).
+- A passkey of another account, a bad signature, another origin, no user verification, or a counter that
+  went backwards (cloned key) → rejected (`accepted = false`, `error = null`). Tests cover each.
 
 ## 5. Stored data
 
@@ -115,7 +126,7 @@ Table `webauthn_credentials`:
 | `user_handle` | bytea | the random handle sent at registration (same for all credentials of a user) |
 | `public_key` | bytea | COSE public key |
 | `sign_count` | int | last seen counter |
-| `transports` | jsonb | e.g. `["internal", "hybrid"]`, used in `allowCredentials` |
+| `transports` | jsonb | e.g. `["internal", "hybrid"]`, stored as credential metadata |
 | `backed_up` | bool | synced passkey or device-bound (useful for the report) |
 | `created_at`, `last_used_at` | timestamptz | |
 
@@ -137,7 +148,7 @@ No secret is stored: the public key is useless to an attacker.
 ```json
 // start() returns (options in the WebAuthn JSON format, from webauthn.options_to_json)
 { "options": { "challenge": "base64url...", "rpId": "localhost", "timeout": 60000,
-               "allowCredentials": [{ "type": "public-key", "id": "base64url...", "transports": ["internal"] }],
+               "allowCredentials": [],
                "userVerification": "required" } }
 // verify() payload from the browser (the object returned by startAuthentication)
 { "credential": { "id": "...", "rawId": "...", "type": "public-key",
