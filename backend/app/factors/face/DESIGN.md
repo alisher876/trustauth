@@ -4,7 +4,7 @@
 |---|---|
 | **Factor name** | `face` (category: something you **are**) |
 | **Owner** | M2 (Sevinch) |
-| **Status** | Week 5: **enrollment implemented** (`enrollment.py`, `storage.py`, `factor.py`). Webcam → embedding week 4 (`pipeline.py`), LFW threshold + verification week 6, blink liveness week 7, light check weeks 8–11 |
+| **Status** | Week 6: **verification implemented** (`verification.py`, `factor.py`), LFW runner `experiments/lfw_scores.py`, camera screens `frontend/src/screens/FaceScreen.tsx`. Enrollment week 5, pipeline week 4. Blink liveness week 7, light check weeks 8–11 |
 | **Related** | [`docs/interface.md`](../../../../docs/interface.md), Trust Lab [`metrics.md`](../../../../trust-lab/docs/metrics.md) |
 
 ## 1. Pipeline
@@ -89,6 +89,18 @@ The browser sends frames; all processing happens on the server (the browser only
 6. **Time budget (≤ 3 s target):** InsightFace on CPU takes roughly 100–300 ms per frame on a laptop, so
    15 frames would be 2–4 s. Plan: run the detector + embedding on **every 3rd frame** (5 frames), run
    MediaPipe (fast, ~10 ms) on all 15. Measure in week 4 and adjust.
+
+**As built in week 6 (`verification.py`):**
+- The browser still sends 15 frames (5 fps), but only **3, spread evenly** (first, middle, last) go through
+  ArcFace. Measured on our laptops: 1–3 s per frame (week 4), ~3.5–6 s on a slower laptop with Docker
+  running (week 6). So even 3 frames can exceed the 3 s target: **measure on the demo laptop and set
+  `EMBED_FRAMES`** (1 is allowed). The blink check (week 7) uses the fast MediaPipe model on all 15.
+- Template: the one enrolled on the same device type, otherwise the other (§2.6).
+- `score` = median similarity, clipped to 0–1; `accepted = score ≥ FACE_THRESHOLD` (liveness from week 7).
+- `context = {light, template}`; no usable face → `unavailable`, `reason: "no_face"`; camera refused →
+  `unavailable`, `reason: "camera"`; InsightFace missing → `unavailable`, `reason: "model_unavailable"`.
+- Real model check (week 6, sample photo from InsightFace): same person 0.985, same person dimmed to 30 %
+  0.943 (light = dim), two other people 0.093 and 0.038.
 
 **Threshold (week 6, with M1):** compute the similarity of LFW **genuine pairs** (same person) and
 **imposter pairs** (different people), using M1's `trustlab.metrics`:

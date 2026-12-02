@@ -1,12 +1,14 @@
-"""Real face factor. Week 5: enrollment. Week 6: verification (+ threshold from LFW), week 7: blink liveness.
+"""Real face factor. Week 5: enrollment. Week 6: verification (+ threshold from LFW). Week 7: blink liveness.
 
-Implements the Factor interface (docs/interface.md §4) as designed in face/DESIGN.md. Until verification
-is finished, is_available() returns False, so the engine never selects the real face factor at login,
-but users can already enroll.
+Implements the Factor interface (docs/interface.md §4) as designed in face/DESIGN.md.
 
 Enrollment, in short:
   enroll_start   tell the browser how to capture: 8 frames at 3 fps, normal light, turn the head slightly
   enroll_finish  frames -> pipeline (in a worker thread) -> enrollment rules -> template saved per device type
+
+Verification (verification.py):
+  start          tell the browser: 15 frames at 5 fps
+  verify         3 of the frames -> pipeline -> median similarity to the template -> score >= threshold
 """
 
 from __future__ import annotations
@@ -15,15 +17,25 @@ import asyncio
 import logging
 import threading
 
+import numpy as np
+
 from app.factors.base import EnrollResult, FactorResult, LoginContext
 from app.factors.face.enrollment import ENROLL_FRAMES, MAX_ENROLL_FRAMES, MIN_GOOD_FRAMES, build_template
 from app.factors.face.pipeline import FaceEmbedder, FrameError, FrameResult
 from app.factors.face.storage import FaceStore, SqlFaceStore
+from app.factors.face.verification import (
+    MAX_VERIFY_FRAMES,
+    VERIFY_FPS,
+    VERIFY_FRAMES,
+    choose_template,
+    decide,
+    pick_frames,
+)
 
 logger = logging.getLogger(__name__)
 
-VERIFY_READY = False  # week 6: set to True when verify() is implemented
 ENROLL_FPS = 3
+LIVENESS_READY = False  # week 7: blink check; until then accepted depends on the similarity only
 
 
 class FaceFactor:
@@ -40,15 +52,64 @@ class FaceFactor:
         return bool(self.store.templates(user_id))
 
     def is_available(self, ctx: LoginContext) -> bool:
-        # Week 6: `return ctx.has_camera`. Until then the real face factor is never selected at login.
-        return VERIFY_READY and ctx.has_camera
+        return ctx.has_camera
+
+    def warm_up(self) -> None:
+        """Load the model and run it once, so the first login is not slow (week 4 finding 2).
+
+        Called by the backend at start, in a background thread. Without InsightFace it does nothing.
+        """
+        try:
+            with self._lock:
+                self.embedder._model().get(np.zeros((480, 640, 3), dtype=np.uint8))
+            logger.info("face model loaded and warmed up")
+        except ImportError:
+            logger.warning("InsightFace is not installed in the backend: the face factor cannot run")
+
+    # --- verification (week 6) ------------------------------------------------------------------
 
     async def start(self, user_id: str, ctx: LoginContext) -> dict:
-        return {"frames_needed": 15, "fps": 5, "blink_required": True, "timeout_s": 10}  # interface §6.1
+        # interface §6.1; blink_required becomes true with the liveness check (week 7)
+        return {"frames_needed": VERIFY_FRAMES, "fps": VERIFY_FPS, "blink_required": LIVENESS_READY, "timeout_s": 10}
 
     async def verify(self, user_id: str, payload: dict, ctx: LoginContext) -> FactorResult:
-        # Week 6. Never selected before then (is_available).
-        return FactorResult(factor=self.name, accepted=False, score=0.0, duration_ms=0, error="unavailable")
+        """Payload {"frames": [...], "fps": 5} or {"client_error": "NotAllowedError"} (camera refused)."""
+        if not isinstance(payload, dict):
+            return self._result(False, error="bad_payload")
+        if "client_error" in payload:
+            # Camera permission denied, no camera, "I can't use face right now": the factor cannot run here.
+            return self._result(False, error="unavailable", reason="camera")
+        frames = payload.get("frames")
+        if (not isinstance(frames, list) or not 1 <= len(frames) <= MAX_VERIFY_FRAMES
+                or not all(isinstance(f, str) for f in frames)):
+            return self._result(False, error="bad_payload")
+
+        chosen = choose_template(self.store.templates(user_id), ctx.device_type)
+        if chosen is None:
+            return self._result(False, error="not_enrolled")
+        template_device, template = chosen
+
+        try:
+            picked = [frames[i] for i in pick_frames(len(frames))]
+            results = await asyncio.to_thread(self._analyse, picked)
+        except FrameError:
+            return self._result(False, error="bad_payload")
+        except ImportError:
+            logger.error("InsightFace is not installed in the backend; face verification is off")
+            return self._result(False, error="unavailable", reason="model_unavailable")
+
+        outcome = decide(results, template)
+        if outcome.reason == "no_face":
+            # interface §5 change 9: no usable face = unavailable + reason, so it counts against availability
+            return self._result(False, error="unavailable", reason="no_face")
+        context = {"light": outcome.light, "template": template_device}  # liveness_passed: week 7
+        return FactorResult(factor=self.name, accepted=outcome.accepted, score=outcome.score, duration_ms=0,
+                            context=context)
+
+    def _result(self, accepted: bool, error: str | None = None, reason: str | None = None) -> FactorResult:
+        # duration_ms = 0: the core measures the time from challenge to answer (interface §5).
+        return FactorResult(factor=self.name, accepted=accepted, score=0.0, duration_ms=0,
+                            context={"reason": reason} if reason else {}, error=error)
 
     # --- enrollment (week 5) ---------------------------------------------------------------------
 

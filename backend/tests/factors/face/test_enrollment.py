@@ -190,13 +190,6 @@ def test_missing_model_is_reported_not_crashed(store):
     assert run(factor.enroll_finish(USER, {"frames": ["alice"] * 8}, LAPTOP)).reason == "model_unavailable"
 
 
-def test_not_selected_at_login_before_week_6(store):
-    factor = FaceFactor(store, FakeEmbedder())
-    assert factor.is_available(LAPTOP) is False
-    result = run(factor.verify(USER, {"frames": []}, LAPTOP))
-    assert (result.accepted, result.error) == (False, "unavailable")
-
-
 # --- through the API: register -> enroll a face on a phone ------------------------------------------
 
 
