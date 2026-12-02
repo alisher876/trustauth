@@ -4,7 +4,7 @@
 |---|---|
 | **Factor name** | `face` (category: something you **are**) |
 | **Owner** | M2 (Sevinch) |
-| **Status** | Week 2 design. Comparison demo in [`experiments/`](experiments/README.md). Webcam → embedding week 4, enrollment week 5, LFW threshold week 6, blink liveness week 7, light check weeks 8–11 |
+| **Status** | Week 5: **enrollment implemented** (`enrollment.py`, `storage.py`, `factor.py`). Webcam → embedding week 4 (`pipeline.py`), LFW threshold + verification week 6, blink liveness week 7, light check weeks 8–11 |
 | **Related** | [`docs/interface.md`](../../../../docs/interface.md), Trust Lab [`metrics.md`](../../../../trust-lab/docs/metrics.md) |
 
 ## 1. Pipeline
@@ -34,8 +34,9 @@ The browser sends frames; all processing happens on the server (the browser only
 
 ## 2. Enrollment
 
-1. The browser captures **10 frames** over about 3 s (`fps = 3`) while the user looks at the camera
-   (ask them to turn the head slightly so the template covers small pose changes).
+1. The browser captures **8 frames** over about 3 s (`fps = 3`) while the user looks at the camera
+   (ask them to turn the head slightly so the template covers small pose changes). *Week 5: 8 instead of
+   10, because one frame takes about 1–3 s on a laptop CPU (week 4 finding 1); the server accepts 5–12.*
 2. **Quality checks per frame** (frame dropped if it fails; enrollment fails if fewer than 5 remain):
    - exactly **one** face detected (`len(faces) == 1`), else drop (two faces = someone else in view);
    - face box at least **112 px** wide (ArcFace input size; smaller faces give poor embeddings);
@@ -44,12 +45,33 @@ The browser sends frames; all processing happens on the server (the browser only
      the exact value is tuned on our webcams in week 5;
    - light: enrollment should be done in **normal** light (dim → ask the user to find more light),
      because the template should be the best possible reference.
-3. **Template** = mean of the good frames' embeddings, **re-normalised** to length 1. Averaging reduces
+   - light is judged on the **median** brightness of the good frames, so one dark frame does not refuse it.
+3. **Consistency (week 5):** a frame whose **median similarity to the other good frames** is below
+   `MIN_CONSISTENCY = 0.4` is dropped (someone walked into view, a bad detection). Comparing with the
+   other frames, not with their mean, also refuses a 50/50 mix of two people.
+4. **Template** = mean of the kept frames' embeddings, **re-normalised** to length 1. Averaging reduces
    the effect of one bad frame.
-4. **Storage:** the template (512 floats) in PostgreSQL, table `face_templates (user_id, embedding, n_frames,
-   created_at)`. **Frames are not stored.** Never in git (`*.npy` is git-ignored anyway).
-5. Optional (decide in week 5): store a second template enrolled on the phone, because laptop and phone
-   cameras differ a lot. Then verification uses the best of the two.
+5. **Storage:** the template (512 float32 numbers, 2 KB) in PostgreSQL, table
+   `face_templates (user_id, device_type, embedding, n_frames, created_at)`. **Frames are not stored.**
+   Never in git (`*.npy` is git-ignored anyway).
+6. **Decided in week 5: one template per device type** (`laptop`, `phone`), because laptop and phone
+   cameras differ a lot. The device type comes from the enrollment request's User-Agent. Enrolling again
+   on the same device type replaces that template. Verification (week 6) compares with the template of
+   the same device type if there is one, otherwise with the other one (to be confirmed with the LFW and
+   volunteer numbers).
+7. **Speed:** the model runs in a worker thread (`asyncio.to_thread`), one request at a time (lock), so
+   a 10–25 s enrollment does not freeze the server for other users.
+
+**Enrollment payloads (week 5, proposed addition to interface §6.1):**
+
+```json
+// enroll_start() returns
+{ "frames_needed": 8, "fps": 3, "timeout_s": 20, "device_type": "laptop",
+  "instructions": "Use normal light. Look at the camera and turn your head slightly left and right." }
+// enroll_finish payload: 5-12 JPEG frames, 640x480, quality 0.8, never stored
+{ "frames": ["data:image/jpeg;base64,...", "..."] }
+// EnrollResult reasons: too_few_good_frames, too_dark, bad_payload, model_unavailable
+```
 
 ## 3. Verification
 
