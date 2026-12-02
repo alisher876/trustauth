@@ -101,3 +101,53 @@ distances; whether every blink is counted; what a printed photo does (EAR should
 ```sh
 python backend/app/factors/face/experiments/liveness.py    # prints "liveness.py self-check passed"
 ```
+
+## 5. frame_to_embedding.py (week 4: camera frame → embedding, end to end)
+
+Uses the backend's own face code, [`../pipeline.py`](../pipeline.py), so it shows the exact path a frame
+from the browser will take:
+
+```
+webcam frame → 640x480 JPEG data URL (as the browser sends it) → decode → detect face
+             → quality checks (one face, ≥ 112 px, det_score ≥ 0.6, not blurry) → ArcFace embedding
+```
+
+```sh
+python backend/app/factors/face/experiments/frame_to_embedding.py                        # webcam
+python backend/app/factors/face/experiments/frame_to_embedding.py --images me1.jpg me2.jpg other.jpg
+```
+
+It enrolls a template from the first batch (or the first image), verifies the second batch (or the other
+images) against it, and prints per frame: usable or why not, detector score, brightness (normal/dim),
+similarity, and the **time per frame** compared with the 3-second target.
+
+### Results so far (week 4)
+
+First run on 2026-11-26, using crops of the InsightFace sample photo (no real webcam yet), CPU only:
+
+| Frame (verify) | Result |
+|---|---|
+| Same face, mirrored | usable, brightness 199 (normal), similarity **0.944** → match |
+| Same face, darkened to 30% | usable, brightness 60 (**dim**), similarity **0.932** → match |
+| Same face, blurred | refused: `blurry` |
+| Two other people | usable, similarity **0.007** and **0.071** → no match |
+
+**Findings to use in the week 5–6 design:**
+
+1. **Speed.** On the laptop used here one frame took **0.9–3.3 s** (detection + ArcFace, CPU; it varies with
+   the laptop's load). So within the 3-second target only **1–3 frames can be fully analysed**, not 15 or 5.
+   Options: detection size 320 instead of 640 (faster), analyse 2–3 frames with ArcFace and run the fast
+   MediaPipe blink check on all frames. **Measure on your own laptop and the phone setup.**
+2. **The first runs are slow** (model warm-up, up to ~4 s): the backend must load and warm up the model
+   once at start, not at the first login.
+3. **Dim light and the blur check.** A first version of the sharpness check rejected dim faces as
+   "blurry" (darker = less contrast = fewer visible edges). Fixed: sharpness is now measured relative to
+   the contrast, so dimming does not change it (`pipeline.py`, `sharpness()`). Threshold 0.01 and minimum
+   contrast 3 come from a few images; **tune them on real webcam frames in week 5**.
+4. **Enlarged images look blurry.** Enlarging a small face 2× or more can push it under the sharpness
+   threshold. Real webcam frames are not enlarged, so this matters only for test images.
+5. A browser frame (640×480 JPEG, quality 0.8) is about 20–60 KB, so 15 frames fit easily in the 2 MB limit.
+
+**Still to do (you):** run it with your **webcam** (no `--images`), in normal and dim light, and with a
+second person, and add your numbers here.
+
