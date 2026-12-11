@@ -105,3 +105,15 @@ def test_trust_table_format_and_ci(tmp_path):
     path = tmp_path / "trust_table.json"
     write_trust_table(table, path)
     assert json.loads(path.read_text(encoding="utf-8")) == table
+
+
+def test_demo_and_capture_only_rows_are_never_research_data():
+    base = {"factor": "keystroke", "accepted": False, "score": 0.0, "duration_ms": 900, "error": None,
+            "is_genuine": True, "attack_type": None, "condition": "laptop_normal"}
+    rows = pd.DataFrame([
+        {**base, "context": json.dumps({"factor": {"capture_only": True}})},  # CSV export: JSON text
+        {**base, "context": {"selection": {"demo": {"hour": 3}}}},  # from the database: a dict
+        {**base, "context": json.dumps({"factor": {"n_keys": 10}, "selection": {}})},  # a real row
+        {**base, "context": ""},
+    ])
+    assert len(validate_attempts(rows)) == 2

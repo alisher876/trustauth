@@ -73,6 +73,18 @@ plus `quality1/2`). Output in `data/evaluation/face-lfw/`: `summary.md` (EER wit
 `folds.csv`, and the DET curve. The threshold in `summary.md` goes into `face/verification.py`
 (`FACE_THRESHOLD`).
 
+## Keystroke baseline on CMU (week 7)
+
+```bash
+python trust-lab/scripts/keystroke_baseline.py            # ~1.5 min; needs datasets/cmu-keystroke/DSL-StrongPasswordData.csv
+```
+
+Runs the CMU benchmark through our factor's own scoring ([`keystroke.py`](src/trustlab/keystroke.py) =
+`keystroke/DESIGN.md` §4) for 10 / 20 / 50 / 200 enrollment typings: per-subject EER (the paper's statistic,
+protocol check), pooled EER with one global threshold and its 95 % CI, 10-fold FAR / FRR on unseen people,
+and FAR / FRR at the starting threshold. Output in `data/evaluation/keystroke-cmu/`. Results so far:
+[`docs/interim-results.md`](docs/interim-results.md).
+
 ## Use the metrics
 
 ```python
