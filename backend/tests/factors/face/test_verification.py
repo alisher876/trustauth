@@ -101,14 +101,43 @@ def test_available_with_a_camera(enrolled):
 
 def test_start_settings(enrolled):
     assert run(FaceFactor(enrolled, FakeEmbedder()).start(USER, LAPTOP)) == {
-        "frames_needed": 15, "fps": 5, "blink_required": False, "timeout_s": 10}
+        "frames_needed": 18, "fps": 6, "blink_required": True, "timeout_s": 10}
 
 
 def test_verify_accepts_the_enrolled_person(enrolled):
     result = run(FaceFactor(enrolled, FakeEmbedder()).verify(USER, {"frames": ["alice"] * 15, "fps": 5}, LAPTOP))
     assert (result.factor, result.accepted, result.error) == ("face", True, None)
     assert result.score > 0.8 and result.duration_ms == 0
-    assert result.context == {"light": "normal", "template": "laptop"}
+    assert result.context == {"light": "normal", "template": "laptop", "liveness_passed": True, "blinks": 1,
+                              "ear_open": 0.3, "ear_min": 0.12}
+
+
+def test_matching_face_without_a_blink_is_rejected(enrolled):
+    # A printed photo: the face matches, but no blink -> rejected; the score still shows the match.
+    frames = ["alice"] * 17 + ["photo"]
+    result = run(FaceFactor(enrolled, FakeEmbedder()).verify(USER, {"frames": frames}, LAPTOP))
+    assert (result.accepted, result.error, result.context["liveness_passed"]) == (False, None, False)
+    assert result.score > 0.8
+
+
+def test_blink_is_not_required_when_switched_off(enrolled, monkeypatch):
+    monkeypatch.setenv("FACE_REQUIRE_BLINK", "false")
+    factor = FaceFactor(enrolled, FakeEmbedder())
+    result = run(factor.verify(USER, {"frames": ["alice"] * 17 + ["photo"]}, LAPTOP))
+    assert result.accepted and "liveness_passed" not in result.context
+    assert factor.liveness.calls == 0
+    assert run(factor.start(USER, LAPTOP))["blink_required"] is False
+
+
+def test_missing_blink_model_makes_face_unavailable(enrolled):
+    from app.factors.face.liveness import LivenessUnavailable
+
+    class Missing:
+        def check_frames(self, frames):
+            raise LivenessUnavailable("mediapipe is not installed")
+
+    result = run(FaceFactor(enrolled, FakeEmbedder(), Missing()).verify(USER, {"frames": ["alice"] * 18}, LAPTOP))
+    assert (result.accepted, result.error, result.context) == (False, "unavailable", {"reason": "model_unavailable"})
 
 
 def test_verify_rejects_someone_else(enrolled):
@@ -222,14 +251,14 @@ def test_login_with_face_through_the_api(monkeypatch):
         assert started["factors"] == ["password", "face"]
         login_id = started["login_id"]
         step = client.post(f"/auth/login/{login_id}/verify", json={"factor": "password", "payload": {"mock_accept": True}}).json()
-        assert step["next"]["challenge"]["frames_needed"] == 15
+        assert step["next"]["challenge"]["frames_needed"] == 18
         done = client.post(f"/auth/login/{login_id}/verify", json={"factor": "face", "payload": {"frames": ["alice"] * 15}}).json()
         assert done["status"] == "authenticated"
 
         with sessions() as db:
             row = db.scalars(select(Attempt).where(Attempt.factor == "face")).one()
             assert row.accepted and row.score > 0.8 and row.condition == "laptop_normal"
-            assert row.context["factor"] == {"light": "normal", "template": "laptop"}
+            assert row.context["factor"]["liveness_passed"] is True and row.context["factor"]["template"] == "laptop"
     finally:
         app.dependency_overrides.clear()
         clear_registry()
