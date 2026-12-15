@@ -4,7 +4,7 @@
 |---|---|
 | **Factor name** | `face` (category: something you **are**) |
 | **Owner** | M2 (Sevinch) |
-| **Status** | Week 6: **verification implemented** (`verification.py`, `factor.py`), LFW runner `experiments/lfw_scores.py`, camera screens `frontend/src/screens/FaceScreen.tsx`. Enrollment week 5, pipeline week 4. Blink liveness week 7, light check weeks 8–11 |
+| **Status** | Week 7: **blink liveness implemented** (`liveness.py`, §3.1). Week 6: **verification implemented** (`verification.py`, `factor.py`), LFW runner `experiments/lfw_scores.py`, camera screens `frontend/src/screens/FaceScreen.tsx`. Enrollment week 5, pipeline week 4. Blink liveness week 7, light check weeks 8–11 |
 | **Related** | [`docs/interface.md`](../../../../docs/interface.md), Trust Lab [`metrics.md`](../../../../trust-lab/docs/metrics.md) |
 
 ## 1. Pipeline
@@ -101,6 +101,24 @@ The browser sends frames; all processing happens on the server (the browser only
   `unavailable`, `reason: "camera"`; InsightFace missing → `unavailable`, `reason: "model_unavailable"`.
 - Real model check (week 6, sample photo from InsightFace): same person 0.985, same person dimmed to 30 %
   0.943 (light = dim), two other people 0.093 and 0.038.
+
+**As built in week 7 (`liveness.py`), §3.1 blink liveness:**
+- The browser sends **18 frames at 6 fps** (3 s; was 15 at 5): a blink lasts 0.1–0.4 s, so frames 1/6 s apart
+  catch the closed eye more reliably. ArcFace still analyses 3 of them; MediaPipe Face Landmarker (pretrained,
+  `datasets/models/face_landmarker.task`) runs on **all 18**, ~30 ms each after warm-up (~0.55 s in total).
+- Per frame: eye aspect ratio (EAR) of both eyes, the formula and landmark indices from `experiments/liveness.py`.
+- **Thresholds relative to the person's own open-eye level** (80th percentile of their EARs in this capture):
+  closed below 70 %, open again above 88 %. Fixed 0.20 / 0.25 (the experiment) misreads people with narrow
+  eyes or glasses. Blink = open → closed (≥ 1 frame) → open. At least 6 frames must show a face.
+- `accepted = similarity ≥ FACE_THRESHOLD AND liveness_passed`; `context` adds `liveness_passed`, `blinks`,
+  `ear_open`, `ear_min`. A printed photo keeps its similarity score but is rejected.
+- Checked with the real model: a still photo repeated 18 times → face in 18/18 frames, EAR 0.315 constant,
+  0 blinks → **rejected**. **Still to do (M2):** tune 70 % / 88 % on real webcam captures (laptop + phone,
+  normal + dim), and record how often genuine users' blinks are missed (FRR caused by liveness).
+- Known limit: a **video** of the user blinking (screen replay) passes; that is an attack test for M1
+  (weeks 12–15), with a pretrained anti-spoofing model as the optional answer (decisions.md D1).
+- `FACE_REQUIRE_BLINK=false` turns the blink off (e.g. score-only LFW runs). MediaPipe or its model file
+  missing → `unavailable`, reason `model_unavailable` (face is then not used, other factors take over).
 
 **Threshold (week 6, with M1):** compute the similarity of LFW **genuine pairs** (same person) and
 **imposter pairs** (different people), using M1's `trustlab.metrics`:

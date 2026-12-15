@@ -2,11 +2,11 @@
 
 Pure functions (no model, no database), so every rule is unit-tested.
 
-    15 frames from the browser (5 fps, 3 s)
+    18 frames from the browser (6 fps, 3 s)
       -> only EMBED_FRAMES of them, evenly spread, go through the face model (speed, see below)
       -> usable frames (one face, big enough, sharp: the same checks as enrollment)
       -> score = MEDIAN cosine similarity to the template, clipped to 0..1 (interface §5)
-      -> accepted = score >= FACE_THRESHOLD           (week 7 adds: AND a blink was seen)
+      -> accepted = score >= FACE_THRESHOLD AND a blink was seen in ALL frames (liveness.py, week 7)
 
 Why only a few frames: one frame takes about 1-3 s on a laptop CPU (week 4 finding 1), and the target
 is <= 3 s for the whole face check (CLAUDE.md §9). Week 7's blink check runs the fast MediaPipe model
@@ -22,8 +22,10 @@ import numpy as np
 
 from app.factors.face.pipeline import FrameResult, light_label, similarity
 
-VERIFY_FRAMES = 15  # frames the browser sends (interface §6.1)
-VERIFY_FPS = 5
+# Week 7: 18 frames at 6 fps (3 s) instead of 15 at 5: a blink lasts only 0.1-0.4 s, so frames 1/6 s apart
+# catch the closed eye more reliably. 18 JPEGs (~1.4 MB as data URLs) stay under the 2 MB request limit.
+VERIFY_FRAMES = 18  # frames the browser sends (interface §6.1, §10 #32)
+VERIFY_FPS = 6
 MAX_VERIFY_FRAMES = 20  # refuse bigger requests
 EMBED_FRAMES = 3  # frames analysed by ArcFace; measure on the demo laptop and adjust
 

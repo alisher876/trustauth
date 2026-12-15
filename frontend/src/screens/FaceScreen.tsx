@@ -86,7 +86,7 @@ export function LoginScreen({ challenge, busy, onAnswer }: LoginScreenProps) {
   }
   return (
     <>
-      <p>🙂 Look at the camera{challenge.blink_required ? " and blink once" : ""}.</p>
+      <p>🙂 Look at the camera{challenge.blink_required ? " and blink once, slowly, while it captures" : ""}.</p>
       <video ref={video} className="camera" autoPlay playsInline muted />
       <button className="primary" disabled={!ready || busy || taken !== null} onClick={scan}>
         {taken !== null ? `Capturing ${taken}/${count}…` : busy ? "Checking…" : "Scan my face"}
