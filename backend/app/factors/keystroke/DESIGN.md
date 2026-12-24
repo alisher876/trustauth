@@ -4,7 +4,7 @@
 |---|---|
 | **Factor name** | `keystroke` (category: something you **do**) |
 | **Owner** | M3 (Nurmuhammad) |
-| **Status** | Week 2 design. Feature extraction ([`features.py`](features.py)) and CMU baseline ([`experiments/`](experiments/README.md)) done |
+| **Status** | Week 8: **real factor** ([`factor.py`](factor.py)): enrollment of 10 typings, scaled Manhattan model ([`model.py`](model.py)), samples in the database ([`storage.py`](storage.py)), enrollment screen (`frontend/src/screens/KeystrokeScreen.tsx`). Week 7: browser capture. Week 2: features + CMU baseline |
 | **Related** | [`../password/DESIGN.md`](../password/DESIGN.md), [`docs/interface.md`](../../../../docs/interface.md) |
 
 ## 1. Idea
@@ -89,7 +89,8 @@ own samples** (fit on all samples but one, score the left-out one, repeat).
   not). That lets us use **one global threshold** and lets M1 compute a single pooled EER from
   `FactorResult.score` without knowing anything about each user's model.
 
-**Threshold:** start with `score ≥ 0.25` (i.e. `d ≤ 2·d_ref`). The final value is chosen with M1 in
+**Threshold:** `score ≥ 0.29` since week 8 (was 0.25). M1's CMU run (week 7, interim-results.md §1) put the
+EER point at 10 typings at 0.295; 0.25 accepted 38.5 % of imposters. `KEYSTROKE_THRESHOLD` overrides it. The final value is chosen with M1 in
 weeks 12–15 on CMU + volunteer data, at the EER point or at a target FRR (keystroke should not annoy
 genuine users; it is one factor among several).
 
@@ -184,3 +185,23 @@ two FactorResults, keystroke evaluated only when the password is correct.
    Then the password is not sent twice and the stored data never contains it.
 5. `keystroke.start()` returns `{"mode": "with_password", "expected_keys": <int>}`.
 6. Keystroke `context` keys: `n_keys` (already in v0.1). Nothing else for now.
+
+## 11. Week 8 implementation notes
+
+- **Stored:** only the enrollment timing vectors (`keystroke_profiles.samples`, JSON, seconds). The model
+  (mean, deviation, `d_ref`) is refitted from them at every login: 10 samples take well under 1 ms, and
+  nothing can get out of sync.
+- **Enrollment checks the password:** `enroll_finish` receives `{password, keystroke: {events}}` and asks the
+  registered password factor (through the registry) whether it is correct. Refused typings and why:
+  `wrong_password`, `retype` (editing key / key not released), `no_timings` (pasted), `different_length`.
+  `enroll_start` deletes old samples: a re-enrollment starts from zero.
+- **Not enrolled yet:** `verify()` still returns the week 7 capture-only row (`context.capture_only`).
+- **Enrolled:** `context = {n_keys, n_samples, d, d_ref, threshold}`; `score` as §4; no `capture_only`, so the
+  Trust Lab counts the row (with a study label).
+- **Does a rejected keystroke block the login?** Not in week 8: the core logs it but does not use it
+  (decisions.md D6, "shadow mode") until the threshold is checked on volunteer data. The factor itself
+  only measures.
+- **Deviation floor:** 1 ms (`MIN_DEVIATION`). The Trust Lab uses 1e-9 on CMU, where it never matters
+  (smallest CMU deviation at 10 typings: 2.2 ms).
+- **Next (weeks 9-11):** profile update with accepted logins (§3, only after another factor passed);
+  imposter test with volunteers; keystroke in the trust table.
