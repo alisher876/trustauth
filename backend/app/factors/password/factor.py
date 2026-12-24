@@ -6,6 +6,8 @@ The password itself is never stored, logged or put into a FactorResult.
 
 from __future__ import annotations
 
+import logging
+
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
@@ -13,6 +15,8 @@ from app.factors.base import EnrollResult, FactorResult, LoginContext
 from app.factors.password.leaked import LeakedPasswordList
 from app.factors.password.policy import MAX_LENGTH, MIN_LENGTH, policy_problem
 from app.factors.password.storage import PasswordStore, SqlPasswordStore
+
+logger = logging.getLogger(__name__)
 
 # argon2-cffi's defaults = RFC 9106 "low-memory" profile: argon2id, time_cost=3,
 # memory_cost=64 MiB, parallelism=4, 32-byte hash, 16-byte random salt (DESIGN.md §1).
@@ -55,8 +59,11 @@ class PasswordFactor:
             self.hasher.verify(stored, password)
         except VerifyMismatchError:
             return self._result(False)  # wrong password: the factor ran, the user failed
-        except (VerificationError, InvalidHashError):
-            return self._result(False, error="internal")  # the stored hash is damaged
+        except (VerificationError, InvalidHashError) as error:
+            # Not "wrong password": the hash is damaged, or argon2 itself failed (e.g. it could not get its
+            # 64 MiB of memory). Log the reason: 2 such results appeared in one week 8 attack-kit run (not reproduced).
+            logger.warning("password check failed for a reason other than a wrong password: %r", error)
+            return self._result(False, error="internal")
 
         # Correct password. Upgrade the hash if our argon2 parameters were raised since it was made.
         if self.hasher.check_needs_rehash(stored):
